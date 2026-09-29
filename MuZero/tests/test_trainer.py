@@ -281,25 +281,73 @@ class TestReplayBuffer:
             assert sample["actions"].shape == (3,)
             assert sample["policy_targets"].shape == (4, 9)
             assert sample["value_targets"].shape == (4,)
-            assert sample["policy_mask"].shape == (4,)
 
-    def test_terminal_steps_mask_policy_and_absorb_value(self):
+    @pytest.mark.parametrize("winner", [-1, 0, 1])
+    @pytest.mark.parametrize("start", [0, 1])
+    @pytest.mark.parametrize("unroll_steps", [0, 1, 5])
+    def test_terminal_targets_preserve_real_rows_and_absorb_outcome(
+        self, winner, start, unroll_steps
+    ):
         from alphazero.replay_buffer import ReplayBuffer
 
-        buf = ReplayBuffer(
-            min_rows=1, taper_window_exponent=1.0, expand_window_per_row=0.0
-        )
+        buf = ReplayBuffer(min_rows=1)
         game = [
-            {"observation": np.zeros((3, 3, 3)), "player": 1, "action": 0,
-             "mcts_policy": np.full(9, 1.0 / 9), "value_target": 1.0},
-            {"observation": np.zeros((3, 3, 3)), "player": -1, "action": 1,
-             "mcts_policy": np.full(9, 1.0 / 9), "value_target": -1.0},
+            {"observation": np.zeros((3, 3, 3)), "player": (-1) ** i,
+             "action": i + 3, "mcts_policy": np.eye(9, dtype=np.float32)[i + 3],
+             "value_target": float(winner * (-1) ** i)}
+            for i in range(2)
         ]
-        buf.add_game(game)
-        sample = buf._build_sample(game, start=0, unroll_steps=3, action_size=9)
-        assert list(sample["policy_mask"]) == [1.0, 1.0, 0.0, 0.0]
-        # 终局之后 value 目标按交替视角沿用最终胜负
-        assert list(sample["value_targets"]) == [1.0, -1.0, 1.0, -1.0]
+        sample = buf._build_sample(game, start, unroll_steps, 9)
+        for k in range(unroll_steps + 1):
+            row = start + k
+            expected_policy = game[row]["mcts_policy"] if row < len(game) else np.full(9, 1 / 9)
+            np.testing.assert_allclose(sample["policy_targets"][k], expected_policy)
+            assert sample["value_targets"][k] == winner * (-1) ** row
+            if k < unroll_steps and row < len(game):
+                assert sample["actions"][k] == game[row]["action"]
+
+    def test_absorbing_actions_cover_action_space_and_reproduce(self):
+        from alphazero.replay_buffer import ReplayBuffer
+
+        buf = ReplayBuffer(min_rows=1)
+        game = self._game(marker=7, length=1)
+        draws = []
+        for _ in range(2):
+            np.random.seed(17)
+            draws.append(np.stack([
+                buf._build_sample(game, 0, 5, 9)["actions"] for _ in range(128)
+            ]))
+        np.testing.assert_array_equal(draws[0], draws[1])
+        np.testing.assert_array_equal(draws[0][:, 0], 7)
+        for step in range(1, 5):
+            assert set(draws[0][:, step]) == set(range(9))
+        assert np.any(draws[0][:, 1:-1] != draws[0][:, 2:])
+
+    def test_terminal_policy_gradients_with_real_network(self, tiny_args):
+        mz = MuZero(TicTacToe(), {
+            **tiny_args, "batch_size": 1, "min_rows": 1, "unroll_steps": 5,
+        })
+        game, _, _ = mz.selfplay()
+        # 只保留最后一个真实起点，使所有循环预测都位于终局及之后。
+        mz.replay_buffer.add_game(game[-1:])
+        logits_by_step = []
+
+        def capture(module, inputs, outputs):
+            outputs[0].retain_grad()
+            logits_by_step.append(outputs[0])
+
+        handle = mz.model.prediction.register_forward_hook(capture)
+        try:
+            result = mz.train_step()
+        finally:
+            handle.remove()
+        assert len(logits_by_step) == 6
+        for logits in logits_by_step[1:]:
+            expected = (logits.detach().softmax(-1) - 1 / 9) / 5
+            torch.testing.assert_close(logits.grad, expected, atol=1e-7, rtol=1e-5)
+            assert logits.grad.abs().sum() > 0
+        assert result["grad_norms"]["dynamics"] > 0
+        assert np.isfinite(result["total"])
 
 
 class TestLearnLoop:

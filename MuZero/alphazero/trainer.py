@@ -260,10 +260,6 @@ class MuZero:
         value_targets = torch.tensor(
             np.array([s["value_targets"] for s in batch]), dtype=torch.float32, device=self.device
         )
-        policy_mask = torch.tensor(
-            np.array([s["policy_mask"] for s in batch]), dtype=torch.float32, device=self.device
-        )
-
         batch_size = observations.shape[0]
         self.model.train()
         self.optimizer.zero_grad()
@@ -277,7 +273,7 @@ class MuZero:
             step_policy = -torch.sum(
                 policy_targets[:, k] * F.log_softmax(policy_logits, dim=1), dim=1
             )
-            policy_term = torch.sum(policy_mask[:, k] * step_policy)
+            policy_term = step_policy.sum()
             value_term = F.mse_loss(value, value_targets[:, k], reduction="sum")
             # 遵循官方伪代码：根预测权重为 1，K 个循环预测各为 1/K。
             gradient_scale = 1.0 if k == 0 else 1.0 / unroll_steps

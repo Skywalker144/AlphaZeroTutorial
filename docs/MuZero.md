@@ -538,7 +538,7 @@ $$
 L = \sum_{k=0}^{K}\left(L_{policy}^{k}+L_{value}^{k}\right)
 $$
 
-这里按默认的 policy/value 等权设置书写；代码还支持用 `value_loss_scale` 调整 value 权重。权重衰减由 AdamW 优化器处理，不作为显式损失项加入上式。下面用 PyTorch 风格伪代码写出一次更新。`sample` 表示整理为 batch 张量后的数据，`policy_mask` 标记该步是否有真实 MCTS 策略；终局处理见后文。
+这里按默认的 policy/value 等权设置书写；代码还支持用 `value_loss_scale` 调整 value 权重。权重衰减由 AdamW 优化器处理，不作为显式损失项加入上式。下面用 PyTorch 风格伪代码写出一次更新。`sample` 表示整理为 batch 张量后的数据；终局及后续步也有策略监督，目标构造见后文。
 
 ```python
 # 与实现共用：前向保持数值，反向按指定比例传递梯度
@@ -549,8 +549,8 @@ from alphazero.network import scale_gradient
 optimizer.zero_grad()
 
 # sample.observation:   [B, C_in, H, W]，只有起点的棋局输入
-# sample.actions:       [B, K]，自对弈中实际执行的 K 个动作
-# sample.policy_targets: [B, K+1, A]，各真实时刻的 MCTS 分布
+# sample.actions:       [B, K]，真实动作及终局后随机补齐的动作
+# sample.policy_targets: [B, K+1, A]，真实 MCTS 分布或吸收态均匀目标
 # sample.value_targets:  [B, K+1]，各时刻玩家视角下的最终胜负
 
 hidden_state = model.representation(sample.observation)
@@ -563,7 +563,7 @@ for k in range(K + 1):
     policy_loss = -(
         sample.policy_targets[:, k] * log_softmax(policy_logits, dim=-1)
     ).sum(dim=-1)
-    policy_loss = (sample.policy_mask[:, k] * policy_loss).mean()
+    policy_loss = policy_loss.mean()
 
     value_loss = (
         value - sample.value_targets[:, k]
@@ -605,12 +605,12 @@ optimizer.step()
 
 对本文的“无 reward 分支、value 表示最终胜负”的约定，本项目采用以下处理：
 
-- 终局前使用实际动作、MCTS 策略和最终胜负，`policy_mask=1`。
-- 终局以及补齐的后续步骤不再有真实 MCTS 策略，令 `policy_mask=0`，屏蔽这些步骤的 policy loss；补齐动作从固定动作空间取值。
+- 终局前使用实际动作、MCTS 策略和最终胜负；导致终局的最后一步动作仍使用真实记录。
+- 终局以及补齐的后续步骤不再有真实 MCTS 策略，使用整个棋盘动作空间上的均匀分布作为策略目标，继续计算 policy loss。
 - value 仍以固定的最终结果为目标，并转换到该步的玩家视角。如果沿用代码中每步切换玩家的约定，黑胜对应的目标仍按 `+1, -1, +1, ...` 交替；改变的是视角，不是比赛结果。
-- 补齐动作在回放中固定为 `0`，数据增强时随棋盘一起重映射；隐状态仍会经 $g$ 更新，玩家信息由隐状态携带。
+- 终局之后的每个补齐动作独立地从整个棋盘动作空间均匀随机采样，包括已占用位置，与树内不执行真实棋规的约定一致。数据增强时动作随棋盘一起重映射；隐状态仍会经 $g$ 更新，玩家信息由隐状态携带。
 
-这里要求的是**预测结果一致**，并不要求终局后的 hidden state 张量每一步都完全相同。
+这里要求的是**预测结果一致**，并不要求终局后的 hidden state 张量每一步都完全相同。目标构造见 [回放采样](../MuZero/alphazero/replay_buffer.py)。均匀策略目标的交叉熵最小值为 $\log A$（$A$ 为动作数），所以吸收态预测正确时 policy loss 也不会降到零。
 
 ## 通用 MuZero 中的 reward 分支
 

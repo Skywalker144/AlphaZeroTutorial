@@ -56,28 +56,29 @@ class ReplayBuffer:
 
     def _build_sample(self, game, start, unroll_steps, action_size):
         length = len(game)
-        actions = np.zeros(unroll_steps, dtype=np.int64)
-        policy_targets = np.zeros((unroll_steps + 1, action_size), dtype=np.float32)
+        actions = np.empty(unroll_steps, dtype=np.int64)
+        policy_targets = np.full(
+            (unroll_steps + 1, action_size), 1.0 / action_size, dtype=np.float32
+        )
         value_targets = np.zeros(unroll_steps + 1, dtype=np.float32)
-        policy_mask = np.zeros(unroll_steps + 1, dtype=np.float32)
         base_value = game[start]["value_target"]
         for i in range(unroll_steps + 1):
             if start + i < length:
                 step = game[start + i]
                 policy_targets[i] = step["mcts_policy"]
                 value_targets[i] = step["value_target"]
-                policy_mask[i] = 1.0
+                if i < unroll_steps:
+                    actions[i] = step["action"]
             else:
-                # 终局之后不再有真实 MCTS 策略，屏蔽 policy loss；value 沿用最终胜负
+                # 吸收态用均匀策略和随机动作训练，最终胜负只随玩家视角翻转。
                 value_targets[i] = base_value * ((-1) ** i)
-            if i < unroll_steps and start + i < length:
-                actions[i] = game[start + i]["action"]
+                if i < unroll_steps:
+                    actions[i] = np.random.randint(action_size)
         return {
             "observation": game[start]["observation"],
             "actions": actions,
             "policy_targets": policy_targets,
             "value_targets": value_targets,
-            "policy_mask": policy_mask,
         }
 
     def is_ready(self):
