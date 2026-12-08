@@ -1,6 +1,6 @@
-from alphazero.play import play
-from envs.tictactoe import TicTacToe
-from tictactoe.train import train_args
+from extras.play import play
+from tictactoe import TicTacToe
+from train_tictactoe import train_args
 
 
 def main():

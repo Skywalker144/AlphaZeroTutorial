@@ -2,10 +2,12 @@ import numpy as np
 import pytest
 import torch
 
-from alphazero import AlphaZero, ParallelSelfPlayer, ResNet
-from alphazero.mcts import MCTS, Node
-from envs.gomoku import Gomoku
-from envs.tictactoe import TicTacToe
+from alphazero import AlphaZero
+from extras.parallel import ParallelSelfPlayer
+from net import ResNet
+from mcts import MCTS, Node
+from gomoku import Gomoku
+from tictactoe import TicTacToe
 
 
 def make_args(**overrides):

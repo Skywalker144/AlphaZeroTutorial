@@ -5,8 +5,9 @@ import pytest
 import torch
 
 from alphazero import AlphaZero
-from alphazero.metrics import MetricsTracker
-from envs.tictactoe import TicTacToe
+from extras.checkpoint import load_checkpoint, save_checkpoint
+from extras.metrics import MetricsTracker
+from tictactoe import TicTacToe
 
 
 @pytest.fixture
@@ -81,12 +82,12 @@ class TestCheckpoint:
         az.scheduler.games_to_order(total_rows_produced=12)
 
         az.iteration = 7
-        az.save_checkpoint()
+        save_checkpoint(az)
         path = os.path.join(tiny_args["data_dir"], "checkpoints", "checkpoint.pth")
         assert os.path.exists(path)
 
         az2 = AlphaZero(TicTacToe(), tiny_args)
-        assert az2.load_checkpoint(path)
+        assert load_checkpoint(az2, path)
         for p1, p2 in zip(az.model.parameters(), az2.model.parameters()):
             assert torch.equal(p1.data, p2.data)
         assert az2.iteration == 7
@@ -98,13 +99,13 @@ class TestCheckpoint:
 
     def test_load_default_path(self, tiny_args):
         az = AlphaZero(TicTacToe(), tiny_args)
-        az.save_checkpoint()
-        assert az.load_checkpoint() is True
+        save_checkpoint(az)
+        assert load_checkpoint(az) is True
 
 
 class TestMetricsTracker:
     def _tracker_with_games(self, n, winner_pattern=(1, -1, 0), start=1):
-        from alphazero.metrics import MetricsTracker
+        from extras.metrics import MetricsTracker
 
         tracker = MetricsTracker()
         for i in range(n):
@@ -119,7 +120,7 @@ class TestMetricsTracker:
         assert b == 0.5 and w == 0.25 and abs(d - 0.25) < 1e-12
 
     def test_iteration_means_use_each_game_and_iteration_end(self):
-        from alphazero.plots import selfplay_iteration_history
+        from extras.plots import selfplay_iteration_history
 
         # Unequal game lengths must not weight the outcome rates. Iteration
         # gaps and an incomplete latest iteration must preserve sample positions.
@@ -147,7 +148,7 @@ class TestReplayBuffer:
         assert az.train_step() is None
 
     def test_window_grows_with_total_added(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         buf = ReplayBuffer(
             min_rows=100, taper_window_exponent=1.0, expand_window_per_row=0.3
@@ -158,7 +159,7 @@ class TestReplayBuffer:
         assert buf.window_size() == 370
 
     def test_capacity_capped_by_max_rows(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         buf = ReplayBuffer(
             min_rows=100,
@@ -171,7 +172,7 @@ class TestReplayBuffer:
         assert buf.window_size() == 200
 
     def test_evicts_oldest_beyond_capacity(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         buf = ReplayBuffer(
             min_rows=4, taper_window_exponent=1.0, expand_window_per_row=0.0
@@ -183,7 +184,7 @@ class TestReplayBuffer:
         assert buf.buffer[-1]["i"] == 4
 
     def test_sample_uniform_from_window(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         np.random.seed(0)
         buf = ReplayBuffer(

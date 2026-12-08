@@ -4,7 +4,7 @@ import math
 import numpy as np
 import torch
 
-from .utils import add_dirichlet_noise
+from utils import add_dirichlet_noise
 
 
 class _Node:

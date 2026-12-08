@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from envs.gomoku import Gomoku
-from envs.tictactoe import TicTacToe
-from alphazero.utils import softmax
+from gomoku import Gomoku
+from tictactoe import TicTacToe
+from utils import softmax
 
 
 @pytest.mark.parametrize("game", [TicTacToe(), Gomoku()])

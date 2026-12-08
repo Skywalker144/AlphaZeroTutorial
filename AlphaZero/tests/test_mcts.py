@@ -2,10 +2,10 @@ import numpy as np
 import pytest
 import torch
 
-from alphazero import MCTS, ResNet, auto_device
-from alphazero.mcts import Node
-from alphazero.utils import add_dirichlet_noise, softmax
-from envs.gomoku import Gomoku
+from gomoku import Gomoku
+from mcts import MCTS, Node
+from net import ResNet
+from utils import add_dirichlet_noise, auto_device, softmax
 
 
 def make_mcts(num_simulations=20):

@@ -1,7 +1,5 @@
 import os
 
-from .plots import render_training, write_metrics_csv
-
 
 class MetricsTracker:
     def __init__(self):
@@ -16,6 +14,11 @@ class MetricsTracker:
         self.losses["policy"].append(policy)
         self.losses["value"].append(value)
 
+    def record_training(self, results):
+        losses = tuple(sum(losses) / len(results) for losses in zip(*results))
+        self.record_losses(*losses)
+        return losses
+
     @staticmethod
     def winrate_summary(winners):
         n = len(winners)
@@ -27,6 +30,8 @@ class MetricsTracker:
 
     def plot(self, out_dir):
         try:
+            from .plots import render_training, write_metrics_csv
+
             os.makedirs(out_dir, exist_ok=True)
             write_metrics_csv(out_dir, self.losses, self.game_records)
             render_training(out_dir, self.losses, self.game_records)

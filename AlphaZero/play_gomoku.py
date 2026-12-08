@@ -1,6 +1,6 @@
-from alphazero.play import play
-from envs.gomoku import Gomoku
-from gomoku.train import board_size, train_args
+from extras.play import play
+from gomoku import Gomoku
+from train_gomoku import board_size, train_args
 
 
 def main():
