@@ -1,27 +1,34 @@
 # AlphaZeroTutorial
 
-用 Python 理解和实现 AlphaZero、KataGo 与 MuZero。重点是算法原理、可阅读的实现和可复现的小规模实验。
+用纯 Python、NumPy 和 PyTorch 从零理解和实现 **AlphaZero**、**KataGo** 与 **MuZero**。
 
-AlphaZero 路线提供井字棋和五子棋的 Python 实现，包含自我对弈、训练、模型保存与恢复、命令行对弈和测试。KataGo 路线在此基础上实现了部分搜索与训练技巧。MuZero 路线实现了表征、动力学、预测三个网络与隐状态搜索，并提供串行与批量推理并行两种自我对弈后端；三条路线目前都没有系统化的棋力评估结论。
+三条路线都采用展平的目录结构，支持**井字棋（3×3）**和**自由规则五子棋（默认 9×9）**，涵盖自我对弈、训练、自动存档续训、训练面板绘图与命令行人机对弈，无需编译 C++/CUDA 扩展。
 
 ## 三条路线
 
-每条路线有两份文档：`docs/` 下的**教学文档**讲算法原理，路线目录内的 `README.md` 讲怎么运行。
+每条路线配两份文档：`docs/` 下讲算法原理，路线目录内的 `README.md` 讲代码阅读顺序与运行方式。
 
-| 路线 | 学习重点 | 教学文档 | 使用文档 |
+| 路线 | 核心内容 | 原理文档 | 运行与代码说明 |
 | --- | --- | --- | --- |
-| AlphaZero | 游戏环境、策略与价值网络、MCTS、自我对弈、训练与评估 | [AlphaZero.md](docs/AlphaZero.md) | [README](AlphaZero/README.md) |
-| KataGo | 搜索与训练效率改进，以及逐项对照实验 | [KataGo.md](docs/KataGo.md) | [README](KataGo/README.md) |
-| MuZero | 学习环境模型、隐状态搜索与序列训练 | [MuZero.md](docs/MuZero.md) | [README](MuZero/README.md) |
+| AlphaZero | 策略价值网络、PUCT MCTS、自我对弈与训练闭环 | [AlphaZero.md](docs/AlphaZero.md) | [README](AlphaZero/README.md) |
+| KataGo | 在 AlphaZero 基础上逐项加入 11 项核心搜索与训练技巧 | [KataGo.md](docs/KataGo.md) | [README](KataGo/README.md) |
+| MuZero | Representation / Dynamics / Prediction 三网络、隐状态搜索与 K 步展开训练 | [MuZero.md](docs/MuZero.md) | [README](MuZero/README.md) |
 
-建议先完成 AlphaZero，再按兴趣进入 KataGo 或 MuZero；研究 MuZero 无需先完成 KataGo。
+建议先完成 **AlphaZero**（从井字棋入手），再按兴趣进入 **KataGo** 或 **MuZero**；学习 MuZero 不需要先看 KataGo。
 
-## 实现方式
+## 快速开始
 
-- 游戏逻辑、搜索和训练流程使用 Python，网络使用 PyTorch，数组处理使用 NumPy。
-- 不需要编写或编译 C++/CUDA 扩展，不依赖原生 KataGo 引擎；可使用 PyTorch 提供的 GPU 加速。
-- 算法教学文档集中在 `docs/`；每条路线的代码、配置、测试和实验输出放在自己的目录内。
-- 初期优先构建易于阅读的小规模闭环；批量推理等性能优化在基础行为正确后逐项引入。
-- 入门建议从已提供的井字棋开始，再扩展到默认 9×9 的自由规则五子棋；具体章节安排尚待完善。
+需要 Python 3.10+。以 AlphaZero 井字棋为例：
 
-KataGo 路线以明确标注的算法子集开展教学和实验，围棋专用目标是否实现取决于所选游戏。MuZero 路线保留模型学习的核心区别：搜索使用学习模型预测后继隐状态与奖励，环境仍用于真实交互。
+```bash
+cd AlphaZero
+python -m pip install -r requirements.txt
+python train_tictactoe.py   # 开始训练（Ctrl+C 自动保存，再次运行自动续训）
+python play_tictactoe.py    # 加载最新模型进行命令行对弈
+```
+
+## 项目设计特点
+
+- **学习看串行，训练跑并行**：核心算法平铺在各路线根目录，串行自我对弈与训练逻辑尽量精简；并行批量推理、绘图、日志、存档等工程细节收敛在 `extras/`。训练默认启用并行加速，加 `--no-parallel` 即可逐局串行运行，方便对照教程调试。
+- **三路线结构对齐**：`AlphaZero/`、`KataGo/`、`MuZero/` 共享一致的文件命名（`tictactoe.py`、`gomoku.py`、`net.py`、`mcts.py`、`replay_buffer.py`、`utils.py` 等），方便直接对比不同算法间的改动。
+- **开箱即用**：自动选择 CUDA / MPS / CPU；每轮训练自动更新 `training.png` 并导出 CSV；附带单元测试守护核心逻辑与串/并行一致性。
