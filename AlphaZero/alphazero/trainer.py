@@ -205,7 +205,7 @@ class AlphaZero:
 
             mcts_policy, _ = self.mcts.search(
                 state, to_play,
-                num_simulations=self.args.get("num_simulations", 1.7 * self.game.board_size ** 2)
+                num_simulations=int(self.args.get("num_simulations", 1.7 * self.game.board_size ** 2))
             )
 
             memory.append({
