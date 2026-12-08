@@ -4,15 +4,16 @@ import numpy as np
 import pytest
 import torch
 
-from alphazero import AlphaZero
-from alphazero.metrics import MetricsTracker
-from alphazero.utils import (
+from katago import KataGo
+from extras.checkpoint import load_checkpoint, save_checkpoint
+from extras.metrics import MetricsTracker
+from utils import (
     finish_game_samples,
     random_augment_batch,
     soft_policy_target,
     value_surprise,
 )
-from envs.tictactoe import TicTacToe
+from tictactoe import TicTacToe
 
 
 @pytest.fixture
@@ -42,7 +43,7 @@ def tiny_args(tmp_path):
 
 class TestSelfplay:
     def test_generates_terminal_game(self, tiny_args):
-        az = AlphaZero(TicTacToe(), tiny_args)
+        az = KataGo(TicTacToe(), tiny_args)
         game_data, winner, game_len = az.selfplay()
         assert game_len > 0
         assert winner in (-1, 0, 1)
@@ -55,7 +56,7 @@ class TestSelfplay:
 
     def test_training_returns_shared_model_to_eval_mode(self, tiny_args):
         args = {**tiny_args, "batch_size": 1, "min_rows": 1}
-        az = AlphaZero(TicTacToe(), args)
+        az = KataGo(TicTacToe(), args)
         az.replay_buffer.add_game(az.selfplay()[0])
 
         assert az.train_step() is not None
@@ -76,13 +77,13 @@ class TestPlayoutCapRandomization:
             "policy_surprise_data_weight": 0.0,
             "value_surprise_data_weight": 0.0,
         }
-        az = AlphaZero(TicTacToe(), args)
+        az = KataGo(TicTacToe(), args)
         samples, winner, game_len = az.selfplay()
         assert len(samples) == game_len > 0
 
     def test_all_cheap_records_nothing(self, tiny_args):
         args = {**tiny_args, "cheap_search_prob": 1.0}
-        az = AlphaZero(TicTacToe(), args)
+        az = KataGo(TicTacToe(), args)
         samples, winner, game_len = az.selfplay()
         assert samples == []
         assert game_len > 0
@@ -205,7 +206,7 @@ class TestSurpriseRows:
 
 class TestValueTargets:
     def test_value_target_from_player_view(self, tiny_args):
-        az = AlphaZero(TicTacToe(), tiny_args)
+        az = KataGo(TicTacToe(), tiny_args)
         game_data, winner, _ = az.selfplay()
         for sample in game_data:
             to_play = 1 if sample["encoded_state"][2].all() else -1
@@ -216,7 +217,7 @@ class TestValueTargets:
 
 class TestCheckpoint:
     def test_roundtrip(self, tiny_args):
-        az = AlphaZero(TicTacToe(), tiny_args)
+        az = KataGo(TicTacToe(), tiny_args)
 
         for _ in range(3):
             az.replay_buffer.add_game(az.selfplay()[0])
@@ -237,12 +238,12 @@ class TestCheckpoint:
         az.scheduler.games_to_order(total_rows_produced=12)
 
         az.iteration = 7
-        az.save_checkpoint()
+        save_checkpoint(az)
         path = os.path.join(tiny_args["data_dir"], "checkpoints", "checkpoint.pth")
         assert os.path.exists(path)
 
-        az2 = AlphaZero(TicTacToe(), tiny_args)
-        assert az2.load_checkpoint(path)
+        az2 = KataGo(TicTacToe(), tiny_args)
+        assert load_checkpoint(az2, path)
         for p1, p2 in zip(az.model.parameters(), az2.model.parameters()):
             assert torch.equal(p1.data, p2.data)
         assert az2.iteration == 7
@@ -253,14 +254,14 @@ class TestCheckpoint:
         assert az2.replay_buffer.total_samples_added == az.replay_buffer.total_samples_added
 
     def test_load_default_path(self, tiny_args):
-        az = AlphaZero(TicTacToe(), tiny_args)
-        az.save_checkpoint()
-        assert az.load_checkpoint() is True
+        az = KataGo(TicTacToe(), tiny_args)
+        save_checkpoint(az)
+        assert load_checkpoint(az) is True
 
 
 class TestMetricsTracker:
     def _tracker_with_games(self, n, winner_pattern=(1, -1, 0), start=1):
-        from alphazero.metrics import MetricsTracker
+        from extras.metrics import MetricsTracker
 
         tracker = MetricsTracker()
         for i in range(n):
@@ -275,7 +276,7 @@ class TestMetricsTracker:
         assert b == 0.5 and w == 0.25 and abs(d - 0.25) < 1e-12
 
     def test_iteration_means_use_each_game_and_iteration_end(self):
-        from alphazero.plots import selfplay_iteration_history
+        from extras.plots import selfplay_iteration_history
 
         # Unequal game lengths must not weight the outcome rates. Iteration
         # gaps and an incomplete latest iteration must preserve sample positions.
@@ -297,13 +298,13 @@ class TestMetricsTracker:
 
 class TestReplayBuffer:
     def test_not_ready_below_min(self, tiny_args):
-        az = AlphaZero(TicTacToe(), tiny_args)
+        az = KataGo(TicTacToe(), tiny_args)
         az.replay_buffer.add_game(az.selfplay()[0])
         assert not az.replay_buffer.is_ready()
         assert az.train_step() is None
 
     def test_window_grows_with_total_added(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         buf = ReplayBuffer(
             min_rows=100, taper_window_exponent=1.0, expand_window_per_row=0.3
@@ -314,7 +315,7 @@ class TestReplayBuffer:
         assert buf.window_size() == 370
 
     def test_capacity_capped_by_max_rows(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         buf = ReplayBuffer(
             min_rows=100,
@@ -327,7 +328,7 @@ class TestReplayBuffer:
         assert buf.window_size() == 200
 
     def test_evicts_oldest_beyond_capacity(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         buf = ReplayBuffer(
             min_rows=4, taper_window_exponent=1.0, expand_window_per_row=0.0
@@ -339,7 +340,7 @@ class TestReplayBuffer:
         assert buf.buffer[-1]["i"] == 4
 
     def test_sample_uniform_from_window(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         np.random.seed(0)
         buf = ReplayBuffer(
@@ -356,7 +357,7 @@ class TestReplayBuffer:
 
 class TestLearnLoop:
     def _make_az(self, args):
-        return AlphaZero(TicTacToe(), args)
+        return KataGo(TicTacToe(), args)
 
     def test_learn_runs_adaptive(self, tiny_args):
         args = {**tiny_args, "num_iterations": 2, "min_rows": 10, "batch_size": 8}
@@ -505,7 +506,7 @@ class TestAuxiliaryPolicyTargets:
 
     def test_train_step_returns_loss_components(self, tiny_args):
         args = {**tiny_args, "batch_size": 1, "min_rows": 1}
-        az = AlphaZero(TicTacToe(), args)
+        az = KataGo(TicTacToe(), args)
         az.replay_buffer.add_game(az.selfplay()[0])
         result = az.train_step()
         for key in (
@@ -529,7 +530,7 @@ class TestAuxiliaryPolicyTargets:
 
 class TestPolicyHeadOutputs:
     def test_network_returns_four_policy_planes(self):
-        from alphazero.network import ResNet
+        from net import ResNet
 
         model = ResNet(board_size=3, num_planes=3, num_blocks=1, num_channels=8)
         policy_logits, value_logits = model(torch.zeros(2, 3, 3, 3))

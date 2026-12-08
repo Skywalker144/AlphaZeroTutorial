@@ -1,19 +1,16 @@
-import os
-import time
-from dataclasses import dataclass, field
-
 import numpy as np
 import torch
 import torch.nn.functional as F
-from tqdm import tqdm
 
-from .mcts import MCTS
-from .alphazero_parallel import ParallelSelfPlayer
-from .metrics import MetricsTracker
-from .network import ResNet
-from .replay_buffer import ReplayBuffer
-from .scheduler import SelfPlayScheduler
-from .utils import (
+from extras.checkpoint import load_checkpoint, save_checkpoint, save_model
+from extras.metrics import MetricsTracker
+from extras.parallel import ParallelSelfPlayer
+from extras.reporter import Reporter
+from extras.scheduler import SelfPlayScheduler
+from mcts import MCTS
+from net import ResNet
+from replay_buffer import ReplayBuffer
+from utils import (
     apply_temperature,
     auto_device,
     chosen_move_temperature,
@@ -26,144 +23,11 @@ from .utils import (
 )
 
 
-@dataclass
-class CollectStats:
-    """Aggregates for the games collected inside a single iteration."""
-
-    game_lens: list = field(default_factory=list)
-    sample_lens: list = field(default_factory=list)
-    winners: list = field(default_factory=list)
-
-    def add(self, game_len, sample_len, winner):
-        self.game_lens.append(game_len)
-        self.sample_lens.append(sample_len)
-        self.winners.append(winner)
-
-    @property
-    def rows(self):
-        return sum(self.sample_lens)
-
-
-class Reporter:
-    """Every console message emitted during training lives here.
-
-    Configuration (all optional, read from `args`):
-
-    verbose
-        Full output when True. When False only two lines per iteration are
-        kept: the `=== Iter ... ===` header and the final `[Train]` result.
-        Per-game selfplay progress, the `[Stats]` line, buffer/skip notices
-        and checkpoint paths are suppressed.
-    log_every
-        Print a selfplay progress line every `log_every` games. 0 (default)
-        keeps the old cadence of `games // 5`.
-    show_progress
-        Whether to render the tqdm bar for the training loop.
-    """
-
-    def __init__(self, verbose=True, log_every=0, show_progress=True):
-        self.verbose = verbose
-        self.log_every = max(0, int(log_every))
-        self.show_progress = show_progress
-        self._pbar = None
-
-    # -- iteration header -------------------------------------------------
-
-    def iteration_started(self, i, games, game_count, total_samples, window_size):
-        print(f"\n=== Iter {i} | collect {games} games ===", flush=True)
-        if self.verbose:
-            print(
-                f"[Stats] total_games={game_count} "
-                f"total_samples={total_samples} window={window_size}",
-                flush=True,
-            )
-
-    # -- selfplay ---------------------------------------------------------
-
-    def selfplay_progress(self, i, done, total, t0, stats):
-        if not self.verbose:
-            return
-        every = self.log_every or max(1, total // 5)
-        if done % every and done != total:
-            return
-        dt = max(1e-9, time.time() - t0)
-        rows_per_s = stats.rows / dt
-        gw = max(2, len(str(total)))
-        head = f"[SelfPlay] Iter={i} Games={done:0{gw}d}/{total} Rows/s={rows_per_s:.1f}"
-        if stats.game_lens:
-            arr = np.asarray(stats.game_lens, dtype=np.float64)
-            black, draw, white = MetricsTracker.winrate_summary(stats.winners)
-            head += (
-                f" GameLen:Avg={arr.mean():.1f} Min={int(arr.min())} "
-                f"Max={int(arr.max())} Std={int(round(arr.std()))} "
-                f"Rows={stats.rows} "
-                f"BDW={int(round(black * 100)):02d}/"
-                f"{int(round(draw * 100)):02d}/"
-                f"{int(round(white * 100)):02d}"
-            )
-        else:
-            head += " GameLen=N/A BDW=N/A"
-        print(head, flush=True)
-
-    # -- training ---------------------------------------------------------
-
-    def train_skipped(self, i, total_samples, min_rows):
-        if not self.verbose:
-            return
-        print(
-            f"[Train] iter={i} skipped (buffer not ready: "
-            f"{total_samples} < {min_rows})",
-            flush=True,
-        )
-
-    def train_progress(self, i, train_steps):
-        if not self.show_progress:
-            return range(train_steps)
-        self._pbar = tqdm(range(train_steps), desc=f"Train Iter={i}")
-        return self._pbar
-
-    def train_step_done(self, steps_done, total_loss):
-        if self._pbar is not None:
-            self._pbar.set_postfix(loss=f"{total_loss / steps_done:.4f}")
-
-    def train_progress_finished(self):
-        if self._pbar is not None:
-            self._pbar.close()
-            self._pbar = None
-
-    def train_done(self, i, steps, elapsed, total, policy, value):
-        print(
-            f"[Train] iter={i} steps={steps} t={elapsed:.1f}s | "
-            f"total={total:.4f} policy={policy:.4f} value={value:.4f}",
-            flush=True,
-        )
-
-    # -- lifecycle --------------------------------------------------------
-
-    def checkpoint_saved(self, path):
-        if self.verbose:
-            print(f"Checkpoint saved to {path}")
-
-    def model_saved(self, path):
-        if self.verbose:
-            print(f"Model saved to {path}")
-
-    def checkpoint_loaded(self, path):
-        if self.verbose:
-            print(f"Checkpoint loaded from {path}")
-
-    def no_checkpoint(self):
-        if self.verbose:
-            print("No checkpoint found, starting from scratch.")
-
-    def interrupted(self):
-        print("\nStopping... saving final checkpoint and plots", flush=True)
-
-
-class AlphaZero:
+class KataGo:
     def __init__(self, game, args):
         self.game = game
         self.args = args
+        self.data_dir = args.get("data_dir", "data")
         self.device = auto_device()
         self.model = ResNet(
             game.board_size,
@@ -343,24 +207,24 @@ class AlphaZero:
     def learn(self):
         num_iterations = self.args.get("num_iterations", None)
         save_interval = self.args.get("save_interval", 5)
-        self.load_checkpoint()
+        load_checkpoint(self)
         try:
             while num_iterations is None or self.iteration < num_iterations:
                 i = self.iteration
                 self._run_iteration(i)
                 self.iteration = i + 1
                 if i % save_interval == 0:
-                    self.save_model(i)
-                    self.save_checkpoint()
-                self.plot_metrics()
+                    save_model(self, i)
+                    save_checkpoint(self)
+                self.metrics.plot(self.data_dir)
         except KeyboardInterrupt:
             self.reporter.interrupted()
-            self.save_checkpoint()
-            self.plot_metrics()
+            save_checkpoint(self)
+            self.metrics.plot(self.data_dir)
             raise
         else:
-            self.save_checkpoint()
-            self.plot_metrics()
+            save_checkpoint(self)
+            self.metrics.plot(self.data_dir)
 
     def _run_iteration(self, i):
         games = self.scheduler.games_to_order(
@@ -373,20 +237,20 @@ class AlphaZero:
             total_samples=self.replay_buffer.total_samples_added,
             window_size=self.replay_buffer.window_size(),
         )
-        stats = self._collect_games(i, games)
-        self.scheduler.record_iteration(games, stats.rows)
+        rows = self._collect_games(i, games)
+        self.scheduler.record_iteration(games, rows)
         self._train_iteration(i)
 
     def _collect_games(self, i, games):
-        stats = CollectStats()
-        started = time.time()
+        rows = 0
         for done, (game_data, winner, game_len) in enumerate(self._selfplay_games(games), 1):
             self.replay_buffer.add_game(game_data)
             self.game_count += 1
             self.metrics.record_game(self.game_count, winner, game_len, i)
-            stats.add(game_len, len(game_data), winner)
-            self.reporter.selfplay_progress(i, done, games, started, stats)
-        return stats
+            sample_len = len(game_data)
+            rows += sample_len
+            self.reporter.selfplay_progress(i, done, games, game_len, sample_len, winner)
+        return rows
 
     def _selfplay_games(self, games):
         """Yield (samples, winner, game_len) per game, 串行或并行后端二选一。"""
@@ -406,86 +270,16 @@ class AlphaZero:
             return
 
         train_steps = self.args.get("train_steps", 200)
-        t0 = time.time()
-        totals = {
-            "total": 0.0,
-            "policy": 0.0,
-            "value": 0.0,
-            "policy_player": 0.0,
-            "policy_opponent": 0.0,
-            "policy_soft": 0.0,
-            "policy_opponent_soft": 0.0,
-        }
-        steps_done = 0
+        results = []
         try:
             for _ in self.reporter.train_progress(i, train_steps):
-                res = self.train_step()
-                if res:
-                    for key in totals:
-                        totals[key] += res[key]
-                    steps_done += 1
-                    self.reporter.train_step_done(steps_done, totals["total"])
+                result = self.train_step()
+                if result is not None:
+                    results.append(result)
+                    self.reporter.train_step_done(result["total"])
         finally:
             self.reporter.train_progress_finished()
 
-        if steps_done:
-            means = {key: value / steps_done for key, value in totals.items()}
-            self.metrics.record_losses(means["total"], means["policy"], means["value"], means)
-            self.reporter.train_done(
-                i,
-                steps_done,
-                time.time() - t0,
-                means["total"],
-                means["policy"],
-                means["value"],
-            )
-
-    # -- io ---------------------------------------------------------------
-
-    def plot_metrics(self):
-        data_dir = self.args.get("data_dir", "data")
-        self.metrics.plot(data_dir)
-
-    def save_model(self, iteration):
-        models_dir = os.path.join(self.args.get("data_dir", "data"), "models")
-        os.makedirs(models_dir, exist_ok=True)
-        path = os.path.join(models_dir, f"model_{iteration}.pth")
-        torch.save(self.model.state_dict(), path)
-        self.reporter.model_saved(path)
-
-    def save_checkpoint(self):
-        ckpt_dir = os.path.join(self.args.get("data_dir", "data"), "checkpoints")
-        os.makedirs(ckpt_dir, exist_ok=True)
-        path = os.path.join(ckpt_dir, "checkpoint.pth")
-        torch.save(
-            {
-                "iteration": self.iteration,
-                "model_state_dict": self.model.state_dict(),
-                "optimizer_state_dict": self.optimizer.state_dict(),
-                "game_count": self.game_count,
-                "metrics": self.metrics.state(),
-                "replay_buffer": self.replay_buffer.get_state(),
-                "scheduler": self.scheduler.state(),
-            },
-            path,
-        )
-        self.reporter.checkpoint_saved(path)
-
-    def load_checkpoint(self, filename=None):
-        if filename is None:
-            filename = os.path.join(
-                self.args.get("data_dir", "data"), "checkpoints", "checkpoint.pth"
-            )
-        if not os.path.exists(filename):
-            self.reporter.no_checkpoint()
-            return False
-        checkpoint = torch.load(filename, map_location=self.device, weights_only=False)
-        self.iteration = checkpoint["iteration"]
-        self.model.load_state_dict(checkpoint["model_state_dict"])
-        self.optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
-        self.game_count = checkpoint["game_count"]
-        self.metrics.load_state(checkpoint["metrics"])
-        self.replay_buffer.load_state(checkpoint["replay_buffer"])
-        self.scheduler.load_state(checkpoint["scheduler"])
-        self.reporter.checkpoint_loaded(filename)
-        return True
+        if results:
+            losses = self.metrics.record_training(results)
+            self.reporter.train_done(i, len(results), *losses)

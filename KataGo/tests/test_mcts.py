@@ -2,11 +2,13 @@ import numpy as np
 import pytest
 import torch
 
-from alphazero import MCTS, ResNet, auto_device
-from alphazero.mcts import Node
-from alphazero.utils import (
+from gomoku import Gomoku
+from mcts import MCTS, Node
+from net import ResNet
+from utils import (
     add_dirichlet_noise,
     apply_temperature,
+    auto_device,
     chosen_move_temperature,
     interpolate_early,
     root_policy_temperature,
@@ -14,7 +16,6 @@ from alphazero.utils import (
     softmax,
     value_target,
 )
-from envs.gomoku import Gomoku
 
 
 def make_mcts(num_simulations=20):
@@ -133,7 +134,7 @@ class TestTemperature:
 
 class TestCheapSearch:
     def test_cheap_search_skips_root_temperature_and_noise(self, monkeypatch):
-        import alphazero.mcts as mcts_module
+        import mcts as mcts_module
 
         calls = {"temperature": 0, "noise": 0}
         original_temperature = mcts_module.apply_temperature

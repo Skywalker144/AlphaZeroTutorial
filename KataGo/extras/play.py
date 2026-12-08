@@ -2,13 +2,15 @@ import argparse
 
 import numpy as np
 
-from .mcts import MCTS
-from .network import ResNet
-from .utils import auto_device, find_latest_model, lcb_play_selection, print_board
+from mcts import MCTS
+from net import ResNet
+from utils import auto_device, lcb_play_selection, print_board
+
+from .checkpoint import find_latest_model
 
 
 def play(game, train_args, side_names):
-    parser = argparse.ArgumentParser(description="AlphaZero 人机对弈")
+    parser = argparse.ArgumentParser(description="KataGo 人机对弈")
     parser.add_argument(
         "-n",
         "--num-simulations",
@@ -21,7 +23,7 @@ def play(game, train_args, side_names):
         train_args = {**train_args, "num_simulations": cli_args.num_simulations}
 
     positive_name, negative_name = side_names
-    
+
     train_args = {**train_args, "mode": "eval"}
     num_simulations = train_args["num_simulations"]
     device = auto_device()
@@ -77,7 +79,7 @@ def play(game, train_args, side_names):
                 policy = lcb_play_selection(root, game.board_size ** 2, train_args)
             action = int(np.argmax(policy))
             row, col = divmod(action, game.board_size)
-            print(f"AlphaZero plays: {row} {col}  root_value={root_value:+.3f}")
+            print(f"KataGo plays: {row} {col}  root_value={root_value:+.3f}")
 
         state = game.get_next_state(state, action, to_play)
         to_play = -to_play

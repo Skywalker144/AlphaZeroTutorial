@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from alphazero.scheduler import SelfPlayScheduler
+from extras.scheduler import SelfPlayScheduler
 
 # Mirrors tiny_args in test_trainer.py:
 #   rows_needed_per_iteration = train_steps(2) * batch_size(16) / replay_ratio(8) = 4

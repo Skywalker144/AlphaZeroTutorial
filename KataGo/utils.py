@@ -1,6 +1,4 @@
-import glob
 import math
-import os
 
 import numpy as np
 import torch
@@ -377,39 +375,6 @@ def random_augment_batch(batch, board_size):
         new_sample["opponent_policy_soft"] = planes[3].flatten()
         augmented_batch.append(new_sample)
     return augmented_batch
-
-
-def load_state_dict(path, map_location="cpu"):
-    """从 .pth 文件读出模型权重。
-
-    同时支持两种格式：
-    - 完整的训练 checkpoint（含 model_state_dict / optimizer_state_dict ...）
-    - 单纯由 ``torch.save(model.state_dict(), ...)`` 保存的 ``model_*.pth``
-    """
-    obj = torch.load(path, map_location=map_location, weights_only=False)
-    if isinstance(obj, dict) and "model_state_dict" in obj:
-        return obj["model_state_dict"]
-    return obj
-
-
-def find_latest_model(data_dir, map_location="cpu"):
-    """找出 data_dir 下最新的、能真正读出来的模型文件。
-
-    会同时搜索 ``checkpoints/`` 和 ``models/``，按修改时间从新到旧尝试。
-    读到损坏文件（例如保存时被 Ctrl-C 打断而截断的 checkpoint）就跳过，
-    返回 ``(path, state_dict)``；全部失败则返回 ``(None, None)``。
-    """
-    candidates = []
-    for sub in ("checkpoints", "models"):
-        candidates.extend(glob.glob(os.path.join(data_dir, sub, "*.pth")))
-    candidates.sort(key=os.path.getmtime, reverse=True)
-    for path in candidates:
-        try:
-            return path, load_state_dict(path, map_location=map_location)
-        except Exception:
-            print(f"Skipping unreadable file, trying the previous one: {path}")
-            continue
-    return None, None
 
 
 BOARD_GAP = "   "

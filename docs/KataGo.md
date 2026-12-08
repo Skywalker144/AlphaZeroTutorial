@@ -73,7 +73,7 @@ PCR 把预算拆开：每一步以概率 $p$ 做 full search，其余做访问�
   \text{cheap} = \min(\text{full},\ \max(\text{cheap\_floor},\ \text{cheap\_visits}))
   $$
 
-  默认 `num_simulations = 1.66·board_size²`、`cheap_search_visits = 0.28·board_size²`，并有安全下限 `full_search_visits_floor = 50`、`cheap_search_visits_floor = 20`；`tictactoe/train.py` 把 `num_simulations` 设为 50，`gomoku/train.py` 设为 100。
+  默认 `num_simulations = 1.66·board_size²`、`cheap_search_visits = 0.28·board_size²`，并有安全下限 `full_search_visits_floor = 50`、`cheap_search_visits_floor = 20`；`train_tictactoe.py` 把 `num_simulations` 设为 50，`train_gomoku.py` 设为 100。
 - cheap 与 full 是 `if/else` 两个分支：cheap 不做根噪声/温度，也不做 SoftResign 的降访问。
 - cheap 位置的样本会以 `weight = 0` 记录在 `memory` 里（见 SoftResign 与 Policy(Value)SurpriseWeighting），对局结束后仍可能因为「意外度高」重新获得权重。
 
@@ -140,7 +140,7 @@ $$
 
 ### 本仓库实现
 
-- `network.py`：value head 最后一层输出 3 维，`forward` 返回 `(policy_logits, value_logits)`，不再有 `tanh`。
+- `net.py`：value head 最后一层输出 3 维，`forward` 返回 `(policy_logits, value_logits)`，不再有 `tanh`。
 - `value_target(winner, to_play)` 生成 one-hot 目标：胜 `[1,0,0]`、和 `[0,1,0]`、负 `[0,0,1]`（以该局面行棋方视角）。
 - 节点存 3 维累加 `wdl_sum`，$q\text{-value} = (wdl\_sum[0] - wdl\_sum[2]) / \text{visits}$；回传时逐层翻转视角等价于把 `[w, d, l]` 反转为 `[l, d, w]`。
 - 损失：$\text{value\_loss} = \text{value\_loss\_scale} \cdot \text{CE}$，默认 `value_loss_scale = 1.2`。
@@ -446,7 +446,7 @@ soft 目标: p^(1/4) 归一化 ≈ [0.37, 0.32, 0.18, 0.13, ...]
 
 ### 本仓库实现
 
-- `network.py` 的 `policy_head` 输出 4 个平面，顺序与 KataGo 一致：`0 policy`、`1 opponent`、`2 soft policy`、`3 soft opponent`。
+- `net.py` 的 `policy_head` 输出 4 个平面，顺序与 KataGo 一致：`0 policy`、`1 opponent`、`2 soft policy`、`3 soft opponent`。
 - `utils.soft_policy_target(policy, temperature)` 只在 `policy > 0` 的支撑上做 $p^{1/T}$ 再归一化，非法位置保持 0。
 - `finish_game_samples` 为每行预算 `policy_target_soft` 与 `opponent_policy_soft`。
 - 损失：soft 目标用与主 policy 相同的交叉熵，权重为 `soft_policy_weight_scale = 8`（KataGo 默认），即 $L_\text{soft} = 8\cdot\text{CE}(p_\text{soft},\ \pi^{1/T})$。8 倍是补偿软化后平均梯度变小。

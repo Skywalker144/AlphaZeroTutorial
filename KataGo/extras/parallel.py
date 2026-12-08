@@ -4,7 +4,7 @@ import math
 import numpy as np
 import torch
 
-from .utils import (
+from utils import (
     add_dirichlet_noise,
     apply_temperature,
     chosen_move_temperature,

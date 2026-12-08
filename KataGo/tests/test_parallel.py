@@ -2,11 +2,12 @@ import numpy as np
 import pytest
 import torch
 
-from alphazero import AlphaZero, ParallelSelfPlayer, ResNet
-from alphazero.alphazero_parallel import _Node, _select
-from alphazero.mcts import MCTS, Node
-from envs.gomoku import Gomoku
-from envs.tictactoe import TicTacToe
+from katago import KataGo
+from net import ResNet
+from extras.parallel import ParallelSelfPlayer, _Node, _select
+from mcts import MCTS, Node
+from gomoku import Gomoku
+from tictactoe import TicTacToe
 
 
 def make_args(**overrides):
@@ -161,8 +162,8 @@ class TestEquivalence:
             "cheap_search_visits_floor": 0,
             "full_search_visits_floor": 0,
         }
-        seq = AlphaZero(game, {**base_args, "parallel": False})
-        par = AlphaZero(game, {**base_args, "parallel": True, "num_parallel_games": 1})
+        seq = KataGo(game, {**base_args, "parallel": False})
+        par = KataGo(game, {**base_args, "parallel": True, "num_parallel_games": 1})
         par.model.load_state_dict(seq.model.state_dict())
 
         np.random.seed(42)
@@ -204,7 +205,7 @@ class TestTrainerIntegration:
         }
 
     def test_run_iteration_collects_games(self, tiny_args):
-        az = AlphaZero(TicTacToe(), tiny_args)
+        az = KataGo(TicTacToe(), tiny_args)
         assert az.parallel_player is not None
         az._run_iteration(0)
         assert az.game_count > 0
@@ -212,14 +213,14 @@ class TestTrainerIntegration:
 
     def test_learn_end_to_end(self, tiny_args):
         args = {**tiny_args, "num_iterations": 2, "min_rows": 8}
-        az = AlphaZero(TicTacToe(), args)
+        az = KataGo(TicTacToe(), args)
         az.learn()
         assert az.iteration == 2
         assert az.game_count > 0
         assert len(az.metrics.game_records) == az.game_count
 
     def test_sequential_path_unused_when_parallel(self, tiny_args, monkeypatch):
-        az = AlphaZero(TicTacToe(), tiny_args)
+        az = KataGo(TicTacToe(), tiny_args)
 
         def fail(*args, **kwargs):
             raise AssertionError("serial selfplay should not be called when parallel=True")
