@@ -2,9 +2,11 @@ import argparse
 
 import numpy as np
 
-from .mcts import MCTS
-from .network import MuZeroNet
-from .utils import auto_device, find_latest_model, print_board
+from mcts import MCTS
+from net import MuZeroNet
+from utils import auto_device, print_board
+
+from .checkpoint import find_latest_model
 
 
 def play(game, train_args, side_names):
@@ -21,7 +23,7 @@ def play(game, train_args, side_names):
         train_args = {**train_args, "num_simulations": cli_args.num_simulations}
 
     positive_name, negative_name = side_names
-    
+
     train_args = {**train_args, "mode": "eval"}
     num_simulations = train_args["num_simulations"]
     device = auto_device()

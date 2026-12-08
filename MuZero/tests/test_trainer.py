@@ -4,9 +4,10 @@ import numpy as np
 import pytest
 import torch
 
-from alphazero import MuZero
-from alphazero.metrics import MetricsTracker
-from envs.tictactoe import TicTacToe
+from muzero import MuZero
+from extras.checkpoint import load_checkpoint, save_checkpoint
+from extras.metrics import MetricsTracker
+from tictactoe import TicTacToe
 
 
 @pytest.fixture
@@ -122,7 +123,7 @@ class TestGradientScaling:
         } for k in range(unroll_steps + 1)]
         sample = mz.replay_buffer._build_sample(game, 0, unroll_steps, 9)
         monkeypatch.setattr(mz.replay_buffer, "sample", lambda *args: [sample])
-        monkeypatch.setattr("alphazero.trainer.random_augment_batch", lambda batch, size: batch)
+        monkeypatch.setattr("muzero.random_augment_batch", lambda batch, size: batch)
 
         result = mz.train_step()
 
@@ -156,12 +157,12 @@ class TestCheckpoint:
         mz.scheduler.games_to_order(total_rows_produced=12)
 
         mz.iteration = 7
-        mz.save_checkpoint()
+        save_checkpoint(mz)
         path = os.path.join(tiny_args["data_dir"], "checkpoints", "checkpoint.pth")
         assert os.path.exists(path)
 
         mz2 = MuZero(TicTacToe(), tiny_args)
-        assert mz2.load_checkpoint(path)
+        assert load_checkpoint(mz2, path)
         for p1, p2 in zip(mz.model.parameters(), mz2.model.parameters()):
             assert torch.equal(p1.data, p2.data)
         assert mz2.iteration == 7
@@ -173,8 +174,8 @@ class TestCheckpoint:
 
     def test_load_default_path(self, tiny_args):
         mz = MuZero(TicTacToe(), tiny_args)
-        mz.save_checkpoint()
-        assert mz.load_checkpoint() is True
+        save_checkpoint(mz)
+        assert load_checkpoint(mz) is True
 
 
 class TestMetricsTracker:
@@ -192,7 +193,7 @@ class TestMetricsTracker:
         assert b == 0.5 and w == 0.25 and abs(d - 0.25) < 1e-12
 
     def test_iteration_means_use_each_game_and_iteration_end(self):
-        from alphazero.plots import selfplay_iteration_history
+        from extras.plots import selfplay_iteration_history
 
         records = [(1, 1, 5, 0), (2, 0, 9, 0), (3, -1, 6, 2)]
         history = selfplay_iteration_history(records)
@@ -230,7 +231,7 @@ class TestReplayBuffer:
         assert mz.train_step() is None
 
     def test_window_grows_with_total_added(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         buf = ReplayBuffer(
             min_rows=100, taper_window_exponent=1.0, expand_window_per_row=0.3
@@ -241,7 +242,7 @@ class TestReplayBuffer:
         assert buf.window_size() == 370
 
     def test_capacity_capped_by_max_rows(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         buf = ReplayBuffer(
             min_rows=100,
@@ -253,7 +254,7 @@ class TestReplayBuffer:
         assert buf.window_size() == 200
 
     def test_evicts_oldest_beyond_capacity(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         buf = ReplayBuffer(
             min_rows=4, taper_window_exponent=1.0, expand_window_per_row=0.0
@@ -266,7 +267,7 @@ class TestReplayBuffer:
         assert buf.buffer[-1][0]["action"] == 4
 
     def test_sample_builds_unrolled_segments(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         np.random.seed(0)
         buf = ReplayBuffer(
@@ -288,7 +289,7 @@ class TestReplayBuffer:
     def test_terminal_targets_preserve_real_rows_and_absorb_outcome(
         self, winner, start, unroll_steps
     ):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         buf = ReplayBuffer(min_rows=1)
         game = [
@@ -307,7 +308,7 @@ class TestReplayBuffer:
                 assert sample["actions"][k] == game[row]["action"]
 
     def test_absorbing_actions_cover_action_space_and_reproduce(self):
-        from alphazero.replay_buffer import ReplayBuffer
+        from replay_buffer import ReplayBuffer
 
         buf = ReplayBuffer(min_rows=1)
         game = self._game(marker=7, length=1)

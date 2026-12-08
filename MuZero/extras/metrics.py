@@ -1,6 +1,12 @@
 import os
 
-from .plots import render_training, write_metrics_csv
+
+def module_grad_norm(module):
+    total = 0.0
+    for parameter in module.parameters():
+        if parameter.grad is not None:
+            total += float(parameter.grad.detach().pow(2).sum())
+    return total ** 0.5
 
 
 class MetricsTracker:
@@ -29,6 +35,22 @@ class MetricsTracker:
         self.losses["grad_dynamics"].append(grad_norms.get("dynamics", float("nan")))
         self.losses["grad_prediction"].append(grad_norms.get("prediction", float("nan")))
 
+    def record_training(self, results):
+        losses = tuple(
+            sum(result[key] for result in results) / len(results)
+            for key in ("total", "policy", "value")
+        )
+        step_losses = [
+            sum(losses_at_step) / len(results)
+            for losses_at_step in zip(*(result["step_losses"] for result in results))
+        ]
+        grad_norms = {
+            key: sum(result["grad_norms"][key] for result in results) / len(results)
+            for key in results[0]["grad_norms"]
+        }
+        self.record_losses(*losses, step_losses, grad_norms)
+        return losses
+
     @staticmethod
     def winrate_summary(winners):
         n = len(winners)
@@ -40,6 +62,8 @@ class MetricsTracker:
 
     def plot(self, out_dir):
         try:
+            from .plots import render_training, write_metrics_csv
+
             os.makedirs(out_dir, exist_ok=True)
             write_metrics_csv(out_dir, self.losses, self.game_records)
             render_training(out_dir, self.losses, self.game_records)

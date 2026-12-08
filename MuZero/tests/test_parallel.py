@@ -2,11 +2,11 @@ import numpy as np
 import pytest
 import torch
 
-from alphazero import MuZero, ParallelSelfPlayer
-from alphazero.alphazero_parallel import _Node
-from alphazero.mcts import MCTS
-from envs.gomoku import Gomoku
-from envs.tictactoe import TicTacToe
+from muzero import MuZero
+from extras.parallel import ParallelSelfPlayer, _Node
+from mcts import MCTS
+from gomoku import Gomoku
+from tictactoe import TicTacToe
 
 
 def make_args(**overrides):
@@ -25,7 +25,7 @@ def make_args(**overrides):
 
 
 def make_model(game):
-    from alphazero.network import MuZeroNet
+    from net import MuZeroNet
 
     return MuZeroNet(
         game.board_size, game.num_planes, num_blocks=1, num_channels=8

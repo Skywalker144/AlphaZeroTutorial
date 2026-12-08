@@ -4,7 +4,7 @@ import math
 import numpy as np
 import torch
 
-from .utils import add_dirichlet_noise, softmax
+from utils import add_dirichlet_noise, softmax
 
 
 class _Node:

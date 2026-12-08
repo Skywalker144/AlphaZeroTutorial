@@ -1,8 +1,8 @@
 import pytest
 import torch
 
-from alphazero.network import MuZeroNet, normalize_hidden_state
-from alphazero.utils import auto_device
+from net import MuZeroNet, normalize_hidden_state
+from utils import auto_device
 
 
 def test_normalization_uses_all_channels_and_spatial_elements():
@@ -60,7 +60,7 @@ def test_constant_hidden_state_is_finite_and_differentiable():
 
 @pytest.mark.parametrize("scale", [0.5, 0.2, 1.0])
 def test_gradient_scaling_preserves_forward_values(scale):
-    from alphazero.network import scale_gradient
+    from net import scale_gradient
 
     value = torch.tensor([-2.0, 0.0, 3.0], requires_grad=True)
     scaled = scale_gradient(value, scale)
