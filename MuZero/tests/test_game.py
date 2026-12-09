@@ -110,6 +110,7 @@ class TestGomoku:
         assert encoded.shape == (3, 9, 9)
         assert encoded[0].sum() == 0
         assert encoded[2].sum() == 81
+        assert np.all(self.game.encode_state(state, -1)[2] == -1)
 
     def test_nonterminal_three_in_row(self):
         state = np.zeros((9, 9), dtype=np.int8)
@@ -153,3 +154,5 @@ class TestTicTacToe:
         assert encoded.shape == (3, 3, 3)
         assert encoded[0][0, 0] == 1
         assert encoded[1][0, 0] == 0
+        assert np.all(encoded[2] == 1)
+        assert np.all(self.game.encode_state(state, -1)[2] == -1)

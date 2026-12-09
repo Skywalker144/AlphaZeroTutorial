@@ -64,5 +64,5 @@ class Gomoku:
         encoded = np.zeros((self.num_planes, size, size), dtype=np.int8)
         encoded[0] = (state == to_play)
         encoded[1] = (state == -to_play)
-        encoded[2] = (to_play > 0) * np.ones((size, size), dtype=np.int8)
+        encoded[2] = to_play
         return encoded

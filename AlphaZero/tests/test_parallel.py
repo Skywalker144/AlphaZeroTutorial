@@ -37,7 +37,7 @@ def assert_valid_game(samples, winner, game_len, game):
         assert sample["policy_target"].shape == (game.board_size ** 2,)
         assert np.isclose(sample["policy_target"].sum(), 1.0)
         assert sample["value_target"] in (-1.0, 0.0, 1.0)
-        to_play = 1 if sample["encoded_state"][2].all() else -1
+        to_play = int(sample["encoded_state"][2, 0, 0])
         assert sample["value_target"] == float(winner) * to_play
 
 

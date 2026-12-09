@@ -41,7 +41,7 @@ def assert_valid_game(samples, winner, game_len, game):
         assert np.isclose(sample["policy_target"].sum(), 1.0)
         assert sample["value_target"].shape == (3,)
         assert np.isclose(sample["value_target"].sum(), 1.0)
-        to_play = 1 if sample["encoded_state"][2].all() else -1
+        to_play = int(sample["encoded_state"][2, 0, 0])
         outcome = winner * to_play
         expected = np.array([outcome > 0, outcome == 0, outcome < 0], dtype=np.float32)
         assert np.array_equal(sample["value_target"], expected)

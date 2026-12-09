@@ -65,7 +65,7 @@ class TestValueTargets:
         az = AlphaZero(TicTacToe(), tiny_args)
         game_data, winner, _ = az.selfplay()
         for sample in game_data:
-            to_play = 1 if sample["encoded_state"][2].all() else -1
+            to_play = int(sample["encoded_state"][2, 0, 0])
             assert sample["value_target"] == float(winner) * to_play
 
 
