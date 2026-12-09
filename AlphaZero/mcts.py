@@ -58,19 +58,18 @@ class MCTS:
         return best_child
 
     def expand(self, node, policy):
-        # 按照 NN Policy 展开该叶节点的所有合法子节点
-        legal_actions_mask = self.game.get_legal_action_mask(node.state, node.to_play)
-        for action in np.flatnonzero(legal_actions_mask):
+        # 扩展所有合法动作，即使某个动作的先验概率极小甚至下溢为0
+        legal_mask = self.game.get_legal_action_mask(node.state, node.to_play)
+        for action in np.flatnonzero(legal_mask):
             next_state = self.game.get_next_state(node.state, action, node.to_play)
-            node.children.append(
-                Node(
-                    next_state,
-                    -node.to_play,
-                    prior=policy[action],
-                    parent=node,
-                    action_taken=action
-                )
+            child = Node(
+                state=next_state,
+                to_play=-node.to_play,
+                prior=float(policy[action]),
+                parent=node,
+                action_taken=action
             )
+            node.children.append(child)
 
     def backpropagate(self, node, value):
         # 沿路径回传 Value 并更新统计信息
@@ -79,24 +78,22 @@ class MCTS:
             value = -value
             node = node.parent
 
+    def apply_root_noise(self, state, to_play, policy):
+        if self.args.get("mode", "train") != "train":
+            return policy
+        return add_dirichlet_noise(
+            policy,
+            self.args.get("dirichlet_total_concentration", 0.03 * self.game.board_size ** 2),
+            legal_actions_mask=self.game.get_legal_action_mask(state, to_play),
+            noise_weight=self.args.get("dirichlet_noise_weight", 0.25),
+        )
+
     @torch.inference_mode()
     def search(self, state, to_play, num_simulations):
-
         policy, value = self.nn_inference(state, to_play)
-        
-        if self.args.get("mode", "train") == "eval" and num_simulations == 0:
-            return policy, value
+        policy = self.apply_root_noise(state, to_play, policy)
 
         root = Node(state, to_play)
-
-        if self.args.get("mode", "train") == "train":
-            policy = add_dirichlet_noise(
-                policy,
-                self.args.get("dirichlet_total_concentration", 0.03 * self.game.board_size ** 2),
-                legal_actions_mask=self.game.get_legal_action_mask(state, to_play),
-                noise_weight=self.args.get("dirichlet_noise_weight", 0.25),
-            )
-
         self.expand(root, policy)
         self.backpropagate(root, value)
 

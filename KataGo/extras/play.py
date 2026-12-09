@@ -74,7 +74,11 @@ def play(game, train_args, side_names):
                     break
                 print("Illegal move.")
         else:
-            policy, root_value, root = mcts.search(state, to_play, num_simulations, turn_number, False)
+            if num_simulations == 0:
+                policy, wdl = mcts.nn_inference(state, to_play)
+                root_value, root = float(wdl[0] - wdl[2]), None
+            else:
+                policy, root_value, root = mcts.search(state, to_play, num_simulations, turn_number, False)
             if root is not None:
                 policy = lcb_play_selection(root, game.board_size ** 2, train_args)
             action = int(np.argmax(policy))

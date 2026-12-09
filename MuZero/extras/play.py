@@ -4,7 +4,7 @@ import numpy as np
 
 from mcts import MCTS
 from net import MuZeroNet
-from utils import auto_device, print_board
+from utils import auto_device, print_board, softmax
 
 from .checkpoint import find_latest_model
 
@@ -73,7 +73,12 @@ def play(game, train_args, side_names):
                     break
                 print("Illegal move.")
         else:
-            policy, root_value = mcts.search(state, to_play, num_simulations)
+            if num_simulations == 0:
+                obs = game.encode_state(state, to_play)
+                logits, root_value = mcts.prediction(mcts.representation(obs))
+                policy = softmax(game.mask_illegal_actions(state, to_play, logits))
+            else:
+                policy, root_value = mcts.search(state, to_play, num_simulations)
             action = int(np.argmax(policy))
             row, col = divmod(action, game.board_size)
             print(f"MuZero plays: {row} {col}  root_value={root_value:+.3f}")

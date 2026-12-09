@@ -122,9 +122,6 @@ class MCTS:
         if root is None:
             policy, value = self.nn_inference(state, to_play)
 
-            if self.args.get("mode", "train") == "eval" and num_simulations == 0:
-                return policy, float(value[0] - value[2]), None
-
             root = Node(state, to_play)
 
             if self.args.get("mode", "train") == "train" and not cheap:
