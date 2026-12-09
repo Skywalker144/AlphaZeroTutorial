@@ -4,11 +4,11 @@ import torch.nn.functional as F
 
 
 class ResBlock(nn.Module):
-    def __init__(self, channels):
+    def __init__(self, channels, board_size):
         super().__init__()
-        self.norm1 = nn.GroupNorm(1, channels)
+        self.norm1 = nn.LayerNorm([channels, board_size, board_size])
         self.conv1 = nn.Conv2d(channels, channels, kernel_size=3, padding=1, bias=False)
-        self.norm2 = nn.GroupNorm(1, channels)
+        self.norm2 = nn.LayerNorm([channels, board_size, board_size])
         self.conv2 = nn.Conv2d(channels, channels, kernel_size=3, padding=1, bias=False)
 
     def forward(self, x):
@@ -22,25 +22,26 @@ class ResNet(nn.Module):
         super().__init__()
         self.board_size = board_size
         self.action_size = board_size * board_size
+        norm_shape = [num_channels, board_size, board_size]
 
         self.start_layer = nn.Sequential(
             nn.Conv2d(num_planes, num_channels, kernel_size=3, padding=1, bias=False),
-            nn.GroupNorm(1, num_channels),
+            nn.LayerNorm(norm_shape),
             nn.SiLU(inplace=True),
         )
 
-        self.trunk = nn.ModuleList([ResBlock(num_channels) for _ in range(num_blocks)])
+        self.trunk = nn.ModuleList([ResBlock(num_channels, board_size) for _ in range(num_blocks)])
 
         self.policy_head = nn.Sequential(
             nn.Conv2d(num_channels, num_channels, kernel_size=1, bias=False),
-            nn.GroupNorm(1, num_channels),
+            nn.LayerNorm(norm_shape),
             nn.SiLU(inplace=True),
             nn.Conv2d(num_channels, 1, kernel_size=1, bias=True),
         )
 
         self.value_head = nn.Sequential(
             nn.Conv2d(num_channels, num_channels, kernel_size=1, bias=False),
-            nn.GroupNorm(1, num_channels),
+            nn.LayerNorm(norm_shape),
             nn.SiLU(inplace=True),
             nn.AdaptiveAvgPool2d(1),
             nn.Flatten(),

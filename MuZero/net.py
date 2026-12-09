@@ -19,11 +19,11 @@ def scale_gradient(tensor: torch.Tensor, scale: float) -> torch.Tensor:
 
 
 class ResBlock(nn.Module):
-    def __init__(self, channels):
+    def __init__(self, channels, board_size):
         super().__init__()
-        self.norm1 = nn.GroupNorm(1, channels)
+        self.norm1 = nn.LayerNorm([channels, board_size, board_size])
         self.conv1 = nn.Conv2d(channels, channels, kernel_size=3, padding=1, bias=False)
-        self.norm2 = nn.GroupNorm(1, channels)
+        self.norm2 = nn.LayerNorm([channels, board_size, board_size])
         self.conv2 = nn.Conv2d(channels, channels, kernel_size=3, padding=1, bias=False)
 
     def forward(self, x):
@@ -33,14 +33,14 @@ class ResBlock(nn.Module):
 
 
 class RepresentationNet(nn.Module):
-    def __init__(self, num_planes, num_channels=32, num_blocks=1):
+    def __init__(self, board_size, num_planes, num_channels=32, num_blocks=1):
         super().__init__()
         self.start_layer = nn.Sequential(
             nn.Conv2d(num_planes, num_channels, kernel_size=3, padding=1, bias=False),
-            nn.GroupNorm(1, num_channels),
+            nn.LayerNorm([num_channels, board_size, board_size]),
             nn.SiLU(inplace=True),
         )
-        self.trunk = nn.ModuleList([ResBlock(num_channels) for _ in range(num_blocks)])
+        self.trunk = nn.ModuleList([ResBlock(num_channels, board_size) for _ in range(num_blocks)])
 
     def forward(self, x):
         x = self.start_layer(x)
@@ -55,10 +55,10 @@ class DynamicsNet(nn.Module):
         self.board_size = board_size
         self.start_layer = nn.Sequential(
             nn.Conv2d(num_channels + 1, num_channels, kernel_size=3, padding=1, bias=False),
-            nn.GroupNorm(1, num_channels),
+            nn.LayerNorm([num_channels, board_size, board_size]),
             nn.SiLU(inplace=True),
         )
-        self.trunk = nn.ModuleList([ResBlock(num_channels) for _ in range(num_blocks)])
+        self.trunk = nn.ModuleList([ResBlock(num_channels, board_size) for _ in range(num_blocks)])
 
     def forward(self, hidden_state, action):
         action_plane = torch.zeros(
@@ -81,17 +81,18 @@ class DynamicsNet(nn.Module):
 
 
 class PredictionNet(nn.Module):
-    def __init__(self, num_channels=32):
+    def __init__(self, board_size, num_channels=32):
         super().__init__()
+        norm_shape = [num_channels, board_size, board_size]
         self.policy_head = nn.Sequential(
             nn.Conv2d(num_channels, num_channels, kernel_size=1, bias=False),
-            nn.GroupNorm(1, num_channels),
+            nn.LayerNorm(norm_shape),
             nn.SiLU(inplace=True),
             nn.Conv2d(num_channels, 1, kernel_size=1, bias=True),
         )
         self.value_head = nn.Sequential(
             nn.Conv2d(num_channels, num_channels, kernel_size=1, bias=False),
-            nn.GroupNorm(1, num_channels),
+            nn.LayerNorm(norm_shape),
             nn.SiLU(inplace=True),
             nn.AdaptiveAvgPool2d(1),
             nn.Flatten(),
@@ -111,9 +112,9 @@ class MuZeroNet(nn.Module):
         super().__init__()
         self.board_size = board_size
         self.action_size = board_size * board_size
-        self.representation = RepresentationNet(num_planes, num_channels, num_blocks)
+        self.representation = RepresentationNet(board_size, num_planes, num_channels, num_blocks)
         self.dynamics = DynamicsNet(board_size, num_channels, num_blocks)
-        self.prediction = PredictionNet(num_channels)
+        self.prediction = PredictionNet(board_size, num_channels)
 
     def initial_inference(self, observation):
         return self.prediction(self.representation(observation))
