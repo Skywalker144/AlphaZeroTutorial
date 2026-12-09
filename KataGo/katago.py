@@ -35,10 +35,11 @@ class KataGo:
             num_blocks=args.get("num_blocks", 1),
             num_channels=args.get("num_channels", 32),
         ).to(self.device)
-        self.optimizer = torch.optim.AdamW(
+        self.optimizer = torch.optim.SGD(
             self.model.parameters(),
-            lr=args.get("lr", 1e-3),
-            weight_decay=args.get("weight_decay", 3e-4),
+            lr=args.get("lr", 2e-2),
+            momentum=args.get("momentum", 0.9),
+            weight_decay=args.get("weight_decay", 1e-4),
         )
         self.mcts = MCTS(game, args, self.model, self.device)
         self.parallel_player = (

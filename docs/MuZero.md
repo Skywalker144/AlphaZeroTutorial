@@ -451,7 +451,7 @@ L_{\text{policy}}^{k} = -\sum_a \pi_{t+k}(a)\log p^k(a), \qquad
 L_{\text{value}}^{k} = (v^k - z_{t+k})^2
 $$
 
-从一个起点展开 $K$ 个动作，共产生 $K + 1$ 组预测（权重衰减交给 AdamW 处理）：
+从一个起点展开 $K$ 个动作，共产生 $K + 1$ 组预测（权重衰减交给带动量的 SGD 处理）：
 
 $$
 L = \sum_{k=0}^{K}\left(L_{\text{policy}}^{k} + L_{\text{value}}^{k}\right)
